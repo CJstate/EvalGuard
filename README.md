@@ -267,7 +267,7 @@ bash demo/run_demo.sh
 python -m build
 ```
 
-CI runs tests on Linux, macOS, and Windows across Python 3.11–3.13, verifies the console script and JSON contract, runs the one-command demo, lints with ruff, exercises the composite action against its own fixtures, and builds and installs the wheel outside the source tree.
+CI runs tests on Linux across Python 3.11–3.13 plus Windows and macOS on Python 3.12, verifies the console script and JSON contract, runs the one-command demo, lints with ruff, exercises the composite action against its own fixtures, and builds and installs the wheel outside the source tree.
 
 ## License
 
