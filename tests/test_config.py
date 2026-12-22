@@ -111,7 +111,9 @@ max_rel_regression = 0.01
     assert config.max_rel_regression == pytest.approx(0.02)
     assert config.require_significance is False
     assert config.threshold_for("wikitext", "word_perplexity") == pytest.approx(0.01)
-    assert config.override_for("wikitext", "word_perplexity").max_rel_regression == pytest.approx(0.01)
+    assert config.override_for("wikitext", "word_perplexity").max_rel_regression == pytest.approx(
+        0.01
+    )
 
 
 def test_load_config_reports_invalid_toml(tmp_path):

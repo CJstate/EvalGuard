@@ -105,7 +105,10 @@ def test_fail_on_missing_task_flag():
 
 
 def test_ignore_flag_skips_a_metric():
-    assert main([BASELINE, REGRESSED, "--ignore", "acc", "--ignore", "byte_perplexity", "--quiet"]) == EXIT_PASS
+    assert (
+        main([BASELINE, REGRESSED, "--ignore", "acc", "--ignore", "byte_perplexity", "--quiet"])
+        == EXIT_PASS
+    )
 
 
 def test_tasks_flag_restricts_the_comparison():
@@ -119,7 +122,15 @@ def test_direction_override_flag():
     assert main([BASELINE, REGRESSED, "--lower-is-better", "acc", "--quiet"]) == EXIT_REGRESSION
     assert (
         main(
-            [BASELINE, REGRESSED, "--lower-is-better", "acc", "--ignore", "byte_perplexity", "--quiet"]
+            [
+                BASELINE,
+                REGRESSED,
+                "--lower-is-better",
+                "acc",
+                "--ignore",
+                "byte_perplexity",
+                "--quiet",
+            ]
         )
         == EXIT_PASS
     )
@@ -132,14 +143,24 @@ def test_config_file_is_applied_and_cli_overrides_it(tmp_path):
     assert main([BASELINE, REGRESSED, "--config", str(config), "--quiet"]) == EXIT_PASS
     # An explicit CLI threshold must win over the file.
     assert (
-        main([BASELINE, REGRESSED, "--config", str(config), "--max-rel-regression", "0.01", "--quiet"])
+        main(
+            [
+                BASELINE,
+                REGRESSED,
+                "--config",
+                str(config),
+                "--max-rel-regression",
+                "0.01",
+                "--quiet",
+            ]
+        )
         == EXIT_REGRESSION
     )
 
 
 def test_invalid_config_file_exits_two(tmp_path, capsys):
     config = tmp_path / "bad.toml"
-    config.write_text("[gate]\nmax_rel_regression = \"x\"\n", encoding="utf-8")
+    config.write_text('[gate]\nmax_rel_regression = "x"\n', encoding="utf-8")
     assert main([BASELINE, REGRESSED, "--config", str(config)]) == EXIT_ERROR
     assert "error:" in capsys.readouterr().err
 
@@ -154,7 +175,17 @@ def test_parser_accepts_version_and_help():
 def test_version_matches_package_version():
     import llm_eval_gate
 
-    assert llm_eval_gate.__version__ == "0.1.0"
+    assert llm_eval_gate.__version__ == "0.2.0"
+
+
+def test_html_format_writes_a_standalone_report(tmp_path, capsys):
+    target = tmp_path / "report.html"
+    code = main([BASELINE, REGRESSED, "--format", "html", "--output", str(target), "--quiet"])
+    assert code == EXIT_REGRESSION
+    html = target.read_text(encoding="utf-8")
+    assert html.startswith("<!doctype html>")
+    assert "EvalGuard report" in html
+    assert "arc_easy" in html
 
 
 def test_module_entry_point_is_wired():

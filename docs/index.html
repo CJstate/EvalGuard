@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EvalGuard — fail CI for real LLM regressions, not noise</title>
+<meta name="description" content="Zero-dependency evaluation gate for lm-evaluation-harness. Relative + absolute thresholds, stderr-aware noise band, GitHub Action, and HTML reports.">
+<meta property="og:title" content="EvalGuard — fail CI for real LLM regressions, not statistical noise">
+<meta property="og:description" content="Compare two lm-evaluation-harness result files. Fail CI only when a metric drops beyond both your threshold and its standard-error noise band.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://cjstate.github.io/EvalGuard/">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+  :root {
+    --bg: #0b1020;
+    --panel: #111a31;
+    --panel-2: #161f3a;
+    --line: rgba(203, 213, 225, 0.17);
+    --line-strong: rgba(203, 213, 225, 0.3);
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --dim: #64748b;
+    --violet: #c4b5fd;
+    --indigo: #a5b4fc;
+    --sky: #7dd3fc;
+    --green: #4ade80;
+    --red: #fb7185;
+    --amber: #fbbf24;
+    --radius: 18px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: Inter, "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background:
+      radial-gradient(900px 520px at 86% -4%, rgba(167, 139, 250, 0.18), transparent 64%),
+      radial-gradient(760px 500px at 5% 10%, rgba(56, 189, 248, 0.12), transparent 62%),
+      var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--violet); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code, pre, .mono { font-family: var(--mono); }
+  .wrap { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+  .nav { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 22px 0; border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 11px; color: #f8fafc; font-weight: 750; letter-spacing: -0.02em; }
+  .brand:hover { text-decoration: none; }
+  .brand-mark { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: linear-gradient(135deg, rgba(167,139,250,.2), rgba(56,189,248,.18)); border: 1px solid rgba(167,139,250,.42); }
+  .brand-mark svg { width: 20px; height: 20px; }
+  .nav-links { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
+  .nav-links a { color: var(--muted); font-size: 14px; font-weight: 550; }
+  .nav-links a:hover { color: #f8fafc; text-decoration: none; }
+  .nav-cta { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line-strong); color: #f8fafc !important; background: rgba(15, 23, 42, .65); }
+
+  .hero { display: grid; grid-template-columns: 1.05fr .95fr; gap: 46px; align-items: center; padding: 76px 0 58px; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 9px; padding: 6px 13px; border-radius: 999px; border: 1px solid rgba(167,139,250,.38); background: rgba(76,29,149,.24); color: #ddd6fe; font-size: 12px; font-weight: 750; letter-spacing: .09em; text-transform: uppercase; }
+  .eyebrow span.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--violet); box-shadow: 0 0 12px rgba(196,181,253,.8); }
+  h1 { margin: 22px 0 18px; font-size: clamp(40px, 5.7vw, 68px); line-height: 1.02; letter-spacing: -0.045em; color: #f8fafc; font-weight: 800; }
+  h1 em { font-style: normal; background: linear-gradient(100deg, var(--violet), var(--sky) 55%, var(--indigo)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lead { font-size: 18px; color: #cbd5e1; max-width: 590px; margin: 0 0 26px; }
+  .lead strong { color: #f8fafc; }
+  .actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 18px; border-radius: 12px; font-weight: 700; font-size: 15px; border: 1px solid transparent; transition: transform .15s ease, border-color .15s ease, background .15s ease; }
+  .btn:hover { text-decoration: none; transform: translateY(-1px); }
+  .btn-primary { background: linear-gradient(135deg, #a78bfa, #38bdf8); color: #0b1324; box-shadow: 0 12px 32px rgba(167, 139, 250, .2); }
+  .btn-ghost { color: #e2e8f0; border-color: var(--line-strong); background: rgba(15, 23, 42, .55); }
+  .chips { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 24px; }
+  .chip { padding: 6px 11px; border-radius: 9px; border: 1px solid var(--line); background: rgba(15, 23, 42, .55); color: #cbd5e1; font-size: 12.5px; font-weight: 600; }
+  .chip.violet { color: #ddd6fe; border-color: rgba(167,139,250,.3); }
+  .chip.sky { color: #bae6fd; border-color: rgba(125,211,252,.3); }
+
+  .terminal { border-radius: var(--radius); border: 1px solid var(--line-strong); background: #08111f; box-shadow: 0 30px 80px rgba(2, 6, 23, .55); overflow: hidden; }
+  .term-bar { display: flex; align-items: center; gap: 8px; padding: 13px 16px; background: #131c31; border-bottom: 1px solid var(--line); }
+  .term-dot { width: 10px; height: 10px; border-radius: 50%; }
+  .term-title { margin-left: 8px; color: var(--dim); font: 12px var(--mono); }
+  .term-body { padding: 18px 20px 22px; font: 12.8px/1.7 var(--mono); overflow-x: auto; }
+  .term-body .cmd { color: var(--violet); }
+  .term-body .ok { color: var(--green); }
+  .term-body .bad { color: var(--red); }
+  .term-body .warn { color: var(--amber); }
+  .term-body .dim { color: var(--dim); }
+  .term-body .cy { color: var(--sky); }
+  .term-body .gap { height: 9px; }
+  .row-fail { margin: 7px 0; padding: 7px 10px; border-radius: 8px; border: 1px solid rgba(251,113,133,.35); background: rgba(127,29,29,.22); color: #fecaca; }
+  .row-pass { margin: 7px 0; padding: 7px 10px; border-radius: 8px; border: 1px solid rgba(74,222,128,.3); background: rgba(5,46,22,.32); color: #bbf7d0; }
+  .term-badge { display: inline-block; margin-top: 13px; padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(167,139,250,.35); background: rgba(30,27,75,.55); color: #ddd6fe; font: 11.5px var(--mono); }
+
+  .notice { margin-top: 18px; border: 1px solid rgba(251,191,36,.32); background: rgba(120,53,15,.16); border-radius: 14px; padding: 16px 18px; color: #f1dfad; font-size: 13.5px; }
+  .notice strong { color: #fef3c7; }
+  .notice code { color: #fde68a; }
+
+  .section { padding: 58px 0; }
+  .section-head { margin-bottom: 28px; }
+  .kicker { color: var(--violet); font-size: 12px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; margin-bottom: 8px; }
+  h2 { margin: 0 0 10px; color: #f8fafc; font-size: clamp(27px, 3.4vw, 38px); line-height: 1.15; letter-spacing: -0.03em; }
+  .section-head p { margin: 0; color: var(--muted); max-width: 700px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .card { border: 1px solid var(--line); border-radius: 15px; background: linear-gradient(180deg, rgba(22,31,58,.8), rgba(15,23,42,.72)); padding: 22px; }
+  .card h3 { margin: 0 0 8px; color: #f1f5f9; font-size: 17px; letter-spacing: -0.01em; }
+  .card p { margin: 0; color: var(--muted); font-size: 14.5px; }
+  .icon { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; margin-bottom: 14px; background: rgba(167,139,250,.12); border: 1px solid rgba(196,181,253,.28); color: var(--violet); font-size: 18px; }
+  .icon.sky { background: rgba(56,189,248,.1); border-color: rgba(125,211,252,.28); color: var(--sky); }
+
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: stretch; }
+  .code-card { border: 1px solid var(--line); border-radius: 15px; overflow: hidden; background: #08111f; min-width: 0; }
+  .code-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 15px; background: #131c31; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12.5px; font-weight: 650; }
+  .copy { cursor: pointer; border: 1px solid var(--line-strong); background: transparent; color: var(--muted); border-radius: 8px; padding: 5px 9px; font: 600 11.5px var(--sans); }
+  .copy:hover { color: #f8fafc; border-color: var(--violet); }
+  pre { margin: 0; padding: 17px 17px 19px; overflow-x: auto; color: #dbeafe; font: 13.2px/1.7 var(--mono); }
+  pre .c { color: var(--dim); }
+  pre .g { color: var(--violet); }
+  pre .y { color: #fde68a; }
+
+  .formula { border: 1px solid var(--line); border-radius: 15px; background: var(--panel); padding: 22px; }
+  .formula .eq { font: 16px/1.6 var(--mono); color: #ddd6fe; background: rgba(30,27,75,.45); border: 1px solid rgba(167,139,250,.25); border-radius: 11px; padding: 14px 16px; margin-bottom: 16px; overflow-x: auto; }
+  .bars { display: grid; gap: 14px; }
+  .bar-row .top { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; color: var(--muted); margin-bottom: 5px; }
+  .bar-row .top b { color: #f1f5f9; }
+  .track { position: relative; height: 28px; border-radius: 8px; background: rgba(148,163,184,.1); border: 1px solid var(--line); overflow: hidden; }
+  .fill { height: 100%; display: flex; align-items: center; padding-left: 9px; font: 600 11.5px var(--mono); white-space: nowrap; }
+  .fill.bad { background: linear-gradient(90deg, rgba(251,113,133,.22), rgba(251,113,133,.46)); color: #fecaca; width: 78%; }
+  .fill.warn { background: linear-gradient(90deg, rgba(251,191,36,.18), rgba(251,191,36,.38)); color: #fde68a; width: 46%; }
+  .fill.ok { background: linear-gradient(90deg, rgba(74,222,128,.18), rgba(74,222,128,.36)); color: #bbf7d0; width: 24%; }
+
+  .steps { counter-reset: step; display: grid; gap: 13px; }
+  .step { position: relative; padding: 18px 20px 18px 58px; border: 1px solid var(--line); border-radius: 14px; background: rgba(17,26,49,.72); color: var(--muted); }
+  .step::before { counter-increment: step; content: counter(step); position: absolute; left: 17px; top: 17px; width: 27px; height: 27px; border-radius: 9px; display: grid; place-items: center; background: rgba(167,139,250,.14); border: 1px solid rgba(196,181,253,.32); color: var(--violet); font: 700 12.5px var(--mono); }
+  .step strong { color: #f1f5f9; display: block; margin-bottom: 2px; }
+  .step code { color: #ddd6fe; font-size: 13px; }
+
+  .links { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .link-card { display: block; padding: 16px 17px; border-radius: 13px; border: 1px solid var(--line); background: rgba(17,26,49,.7); color: #e2e8f0; }
+  .link-card:hover { text-decoration: none; border-color: rgba(167,139,250,.48); background: rgba(22,31,58,.92); }
+  .link-card b { display: block; margin-bottom: 3px; color: #f8fafc; font-size: 14.5px; }
+  .link-card span { color: var(--dim); font-size: 13px; }
+
+  footer { margin-top: 30px; padding: 28px 0 44px; border-top: 1px solid var(--line); color: var(--dim); font-size: 13.5px; display: flex; justify-content: space-between; align-items: center; gap: 18px; flex-wrap: wrap; }
+  footer a { color: var(--muted); }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 12px); opacity: 0; pointer-events: none; transition: .2s ease; padding: 8px 13px; border-radius: 10px; border: 1px solid rgba(196,181,253,.42); background: #0f172a; color: #ddd6fe; font-size: 13px; z-index: 20; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (max-width: 900px) {
+    .hero { grid-template-columns: 1fr; gap: 34px; padding: 52px 0 42px; }
+    .grid-3, .links { grid-template-columns: 1fr 1fr; }
+    .split { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 620px) {
+    .wrap { width: min(100% - 28px, 1120px); }
+    .nav { padding: 16px 0; }
+    .nav-links { gap: 12px; }
+    .nav-links a:not(.nav-cta) { display: none; }
+    .grid-3, .links { grid-template-columns: 1fr; }
+    .section { padding: 42px 0; }
+    .lead { font-size: 16.5px; }
+    .term-body { font-size: 11.5px; padding: 14px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .btn { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="nav" aria-label="Main navigation">
+    <a class="brand" href="./" aria-label="EvalGuard home">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#c4b5fd" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M7 15l4-4 3 2 5-6"/></svg>
+      </span>
+      <span>EvalGuard</span>
+    </a>
+    <div class="nav-links">
+      <a href="#features">Why</a>
+      <a href="#quickstart">Quickstart</a>
+      <a href="#how">How it decides</a>
+      <a href="#action">GitHub Action</a>
+      <a class="nav-cta" href="https://github.com/CJstate/EvalGuard" target="_blank" rel="noopener">GitHub <span aria-hidden="true">↗</span></a>
+    </div>
+  </nav>
+
+  <main>
+    <section class="hero">
+      <div>
+        <div class="eyebrow"><span class="dot"></span> Zero-dependency eval gate</div>
+        <h1>Fail CI for real LLM regressions. <em>Not statistical noise.</em></h1>
+        <p class="lead"><strong>EvalGuard</strong> compares two <code>lm-evaluation-harness</code> result files, applies relative and absolute thresholds, and checks movement against the pooled standard-error band the harness already reports.</p>
+        <div class="actions">
+          <a class="btn btn-primary" href="#quickstart">Run the 10-second demo</a>
+          <a class="btn btn-ghost" href="https://github.com/CJstate/EvalGuard" target="_blank" rel="noopener">View source on GitHub</a>
+        </div>
+        <div class="chips" aria-label="Highlights">
+          <span class="chip violet">0 runtime dependencies</span>
+          <span class="chip">stderr-aware noise band</span>
+          <span class="chip sky">GitHub Action included</span>
+          <span class="chip">text · markdown · JSON · HTML</span>
+        </div>
+      </div>
+
+      <div class="terminal" aria-label="EvalGuard terminal example">
+        <div class="term-bar">
+          <span class="term-dot" style="background:#fb7185"></span>
+          <span class="term-dot" style="background:#fbbf24"></span>
+          <span class="term-dot" style="background:#34d399"></span>
+          <span class="term-title">evalguard — offline demo · no API key</span>
+        </div>
+        <div class="term-body">
+          <div><span class="cmd">$ bash demo/run_demo.sh</span></div>
+          <div class="bad" style="font-weight:700;margin-top:6px">evalguard: ❌ FAIL — 1 regression</div>
+          <div class="dim">baseline: hf · candidate: hf</div>
+          <div class="dim">git: 7d4b1e92 → b93f6c21</div>
+          <div class="row-fail">gsm8k / exact_match  <span style="float:right">0.7814 → 0.6123</span><br><span class="dim">band ±0.02433 · <b class="bad">REGRESSION</b></span></div>
+          <div class="row-pass">mmlu / acc  <span style="float:right">0.6518 → 0.6190</span><br><span class="dim">band ±0.05643 · <b class="warn">PASS (noise)</b></span></div>
+          <div class="gap"></div>
+          <div class="dim">2 metrics compared · 1 regression · 0 improvements</div>
+          <div style="margin-top:8px" class="bad">exit 1 — the gate caught the real drop</div>
+          <div class="gap"></div>
+          <div><span class="cmd">$ evalguard b.json c.json --format html --output report.html</span></div>
+          <div class="cy">self-contained report · summary cards · escaped table</div>
+          <div class="term-badge">exit 0 pass · exit 1 regression · exit 2 input</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="section-head">
+        <div class="kicker">Why EvalGuard</div>
+        <h2>Noise should not block a merge. Real drops should.</h2>
+        <p>Hand-rolled threshold checks either cry wolf on every small wobble or let a genuine quality regression slip through. EvalGuard makes the decision explicit, testable, and easy to review in a PR.</p>
+      </div>
+      <div class="grid-3">
+        <article class="card">
+          <div class="icon" aria-hidden="true">σ</div>
+          <h3>Noise-aware verdicts</h3>
+          <p>When both runs report standard errors, a change inside <code>σ · √(se₁² + se₂²)</code> is labeled PASS (noise) instead of failing the build.</p>
+        </article>
+        <article class="card">
+          <div class="icon sky" aria-hidden="true">⇅</div>
+          <h3>Relative + absolute rails</h3>
+          <p>Relative thresholds handle metrics on different scales; an optional <code>max_abs_regression</code> is a hard floor that applies to any baseline magnitude.</p>
+        </article>
+        <article class="card">
+          <div class="icon" aria-hidden="true">◌</div>
+          <h3>Zero runtime dependencies</h3>
+          <p>Result loading, config, thresholds, and every renderer use the Python standard library. Nothing extra to audit or install at runtime.</p>
+        </article>
+        <article class="card">
+          <div class="icon sky" aria-hidden="true">⌘</div>
+          <h3>Composite GitHub Action</h3>
+          <p>No build step, no Docker, no Node. Pass baseline, candidate, and optional TOML; get PR annotations, Markdown, and JSON outputs.</p>
+        </article>
+        <article class="card">
+          <div class="icon" aria-hidden="true">◫</div>
+          <h3>Reports for every reader</h3>
+          <p>Terminal tables, PR-ready Markdown, stable <code>evalguard/v1</code> JSON, GitHub workflow commands, and a self-contained HTML artifact.</p>
+        </article>
+        <article class="card">
+          <div class="icon sky" aria-hidden="true">⚠</div>
+          <h3>Missing data stays visible</h3>
+          <p>A vanished task, a missing metric, and a candidate-only task are distinct states with their own flags — no silent “unchanged” assumptions.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" id="quickstart">
+      <div class="section-head">
+        <div class="kicker">Quickstart</div>
+        <h2>Ten seconds, no evaluation job required.</h2>
+        <p>The demo uses checked-in baseline and candidate files. The regression exit code is the expected result.</p>
+      </div>
+      <div class="notice">
+        <strong>Install note:</strong> an unrelated project owns <code>evalguard</code> on PyPI. This repository's distribution is named <code>llm-eval-gate</code>; install a release wheel or from the repository. The CLI command is still <code>evalguard</code>.
+      </div>
+      <div class="split" style="margin-top:18px">
+        <div class="code-card">
+          <div class="code-head"><span>1 · Install from source</span><button class="copy" data-copy="git clone https://github.com/CJstate/EvalGuard.git&#10;cd EvalGuard&#10;python -m pip install -e .">Copy</button></div>
+          <pre><span class="g">git clone</span> https://github.com/CJstate/EvalGuard.git
+<span class="g">cd</span> EvalGuard
+python -m pip install -e .</pre>
+        </div>
+        <div class="code-card">
+          <div class="code-head"><span>2 · Install the tagged release</span><button class="copy" data-copy="python -m pip install &quot;git+https://github.com/CJstate/EvalGuard.git@v0.2.0&quot;">Copy</button></div>
+          <pre>python -m pip install \
+  <span class="y">"git+https://github.com/CJstate/EvalGuard.git@v0.2.0"</span></pre>
+        </div>
+        <div class="code-card">
+          <div class="code-head"><span>3 · Run the offline demo</span><button class="copy" data-copy="bash demo/run_demo.sh">Copy</button></div>
+          <pre><span class="g">bash demo/run_demo.sh</span>
+<span class="c"># finds the GSM8K regression, ignores MMLU noise</span>
+<span class="c"># exits 0 because the gate rejected the demo regression</span></pre>
+        </div>
+        <div class="code-card">
+          <div class="code-head"><span>4 · Gate your own runs</span><button class="copy" data-copy="evalguard baseline.json candidate.json --config gate.toml&#10;evalguard baseline.json candidate.json --format markdown --output report.md&#10;evalguard baseline.json candidate.json --format html --output report.html">Copy</button></div>
+          <pre><span class="g">evalguard</span> baseline.json candidate.json --config gate.toml
+<span class="g">evalguard</span> baseline.json candidate.json --format markdown \
+  --output report.md
+<span class="g">evalguard</span> baseline.json candidate.json --format html \
+  --output report.html</pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="how">
+      <div class="section-head">
+        <div class="kicker">How it decides</div>
+        <h2>Threshold first. Noise band second. No magic.</h2>
+        <p>For each matched metric, EvalGuard computes movement in the bad direction and compares it with explicit operator limits.</p>
+      </div>
+      <div class="split">
+        <div class="formula">
+          <div class="eq">band = σ · √(se<sub>baseline</sub>² + se<sub>candidate</sub>²)<br>significant = |Δ| &gt; band</div>
+          <div class="bars">
+            <div class="bar-row">
+              <div class="top"><b>GSM8K exact_match — real regression</b><span>0.7814 → 0.6123</span></div>
+              <div class="track"><div class="fill bad">−21.64% drop · outside ±0.02433 band → exit 1</div></div>
+            </div>
+            <div class="bar-row">
+              <div class="top"><b>MMLU acc — noisy move</b><span>0.6518 → 0.6190</span></div>
+              <div class="track"><div class="fill warn">−5.03% drop · inside ±0.05643 band → PASS (noise)</div></div>
+            </div>
+            <div class="bar-row">
+              <div class="top"><b>Absolute floor example</b><span>0.90 → 0.86 · limit 0.03</span></div>
+              <div class="track"><div class="fill ok">−4.44% relative · abs 0.04 &gt; 0.03 → exit 1</div></div>
+            </div>
+          </div>
+          <p style="margin:15px 0 0;color:var(--dim);font-size:13px">Precedence: absolute breach (hard) → relative breach + significance → improvement → pass. Missing/new metrics and tasks have separate flags.</p>
+        </div>
+        <div class="steps">
+          <div class="step"><strong>Point at two harness result files</strong>EvalGuard normalizes <code>acc,none</code> and sibling <code>*_stderr,none</code> keys into task/metric pairs with standard errors. Filtered variants keep their filter name.</div>
+          <div class="step"><strong>Apply your policy</strong>Defaults are 5% relative regression and σ=2. Override globally, per task, or per <code>task.metric</code> in <code>gate.toml</code>; CLI flags win over the file.</div>
+          <div class="step"><strong>Get an actionable verdict</strong>Exit <code>1</code> fails the CI step and names what moved, by how much, and whether the move cleared the noise band. Exit <code>2</code> means bad input or config.</div>
+          <div class="step"><strong>Publish the report</strong>Write Markdown for a PR comment, JSON for dashboards, GitHub annotations for inline errors, or a self-contained HTML artifact for humans.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="action">
+      <div class="section-head">
+        <div class="kicker">GitHub Action</div>
+        <h2>Drop it into a PR workflow.</h2>
+        <p>EvalGuard is itself a composite action. No build, no Node, no Docker; it installs from the checked-out action path and runs the CLI.</p>
+      </div>
+      <div class="code-card">
+        <div class="code-head"><span>.github/workflows/evals.yml</span><button class="copy" data-copy="name: eval regression gate&#10;on: [pull_request]&#10;jobs:&#10;  gate:&#10;    runs-on: ubuntu-latest&#10;    steps:&#10;      - uses: actions/checkout@v5&#10;      - run: lm_eval --model hf --tasks arc_easy,gsm8k --output_path candidate.json&#10;      - id: gate&#10;        uses: CJstate/EvalGuard@v0.2.0&#10;        with:&#10;          baseline: evals/baseline.json&#10;          candidate: candidate.json&#10;          config: gate.toml&#10;          report-path: evalguard-report.md&#10;          json-output: evalguard-report.json">Copy</button></div>
+        <pre><span class="g">name:</span> eval regression gate
+<span class="g">on:</span> [pull_request]
+<span class="g">jobs:</span>
+  <span class="g">gate:</span>
+    <span class="g">runs-on:</span> ubuntu-latest
+    <span class="g">steps:</span>
+      - <span class="g">uses:</span> actions/checkout@v5
+      - <span class="g">run:</span> lm_eval --model hf --tasks arc_easy,gsm8k --output_path candidate.json
+      - <span class="g">id:</span> gate
+        <span class="g">uses:</span> <span class="y">CJstate/EvalGuard@v0.2.0</span>
+        <span class="g">with:</span>
+          <span class="g">baseline:</span> evals/baseline.json
+          <span class="g">candidate:</span> candidate.json
+          <span class="g">config:</span> gate.toml
+          <span class="g">report-path:</span> evalguard-report.md
+          <span class="g">json-output:</span> evalguard-report.json</pre>
+      </div>
+      <div class="chips" style="margin-top:16px">
+        <span class="chip violet">outputs: passed · exit-code · report-path · json · json-path</span>
+        <span class="chip">works with GitHub-hosted runners</span>
+        <span class="chip sky">post a stale-proof PR comment with the Markdown output</span>
+      </div>
+    </section>
+
+    <section class="section" id="docs">
+      <div class="section-head">
+        <div class="kicker">Documentation</div>
+        <h2>Math, recipes, and the honest fine print.</h2>
+        <p>All the details are in the repository — including statistical limitations and what the gate does not verify.</p>
+      </div>
+      <div class="links">
+        <a class="link-card" href="https://github.com/CJstate/EvalGuard/blob/main/docs/how-it-works.md" target="_blank" rel="noopener"><b>How the gate decides →</b><span>Formulas, precedence, worked examples, threshold guidance.</span></a>
+        <a class="link-card" href="https://github.com/CJstate/EvalGuard/blob/main/docs/ci-recipes.md" target="_blank" rel="noopener"><b>CI recipes →</b><span>GitHub Actions, GitLab CI, HTML artifacts, baseline workflows.</span></a>
+        <a class="link-card" href="https://github.com/CJstate/EvalGuard/blob/main/docs/roadmap.md" target="_blank" rel="noopener"><b>Roadmap →</b><span>JSON Schema, multi-run aggregation, SARIF, baseline manifest.</span></a>
+        <a class="link-card" href="https://github.com/CJstate/EvalGuard/blob/main/CHANGELOG.md" target="_blank" rel="noopener"><b>Changelog →</b><span>v0.2.0: absolute rule fix, HTML report, distribution rename.</span></a>
+        <a class="link-card" href="https://github.com/CJstate/EvalGuard/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener"><b>Contributing →</b><span>Offline tests, pure renderers, JSON contract discipline.</span></a>
+        <a class="link-card" href="https://github.com/CJstate/Veritas-Harness" target="_blank" rel="noopener"><b>Veritas-Harness →</b><span>Zero-dependency, replayable agent harness from the same author.</span></a>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>MIT © 2026 CJstate · Built with the Python standard library.</span>
+    <span><a href="https://github.com/CJstate/EvalGuard" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/CJstate/EvalGuard/releases" target="_blank" rel="noopener">Releases</a> · <a href="https://github.com/CJstate/EvalGuard/blob/main/LICENSE" target="_blank" rel="noopener">License</a></span>
+  </footer>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite">Copied to clipboard</div>
+<script>
+  (function () {
+    var toast = document.getElementById("toast");
+    var timer;
+    function showToast(message) {
+      toast.textContent = message;
+      toast.classList.add("show");
+      clearTimeout(timer);
+      timer = setTimeout(function () { toast.classList.remove("show"); }, 1800);
+    }
+    document.querySelectorAll(".copy").forEach(function (button) {
+      button.addEventListener("click", function () {
+        var text = button.getAttribute("data-copy") || "";
+        function done() {
+          button.textContent = "Copied";
+          showToast("Copied to clipboard");
+          setTimeout(function () { button.textContent = "Copy"; }, 1400);
+        }
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(done).catch(function () {
+            showToast("Select the command and copy manually");
+          });
+          return;
+        }
+        var area = document.createElement("textarea");
+        area.value = text;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        try { document.execCommand("copy"); done(); }
+        catch (err) { showToast("Select the command and copy manually"); }
+        document.body.removeChild(area);
+      });
+    });
+  })();
+</script>
+</body>
+</html>

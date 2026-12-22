@@ -56,7 +56,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--max-abs-regression",
         type=float,
         metavar="VALUE",
-        help="absolute drop that fails the gate; also used when a baseline is ~0",
+        help=(
+            "absolute drop that fails regardless of baseline magnitude; "
+            "also the only rule that can judge a baseline near zero"
+        ),
     )
     thresholds.add_argument(
         "--sigma",

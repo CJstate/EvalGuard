@@ -28,13 +28,14 @@ from .config import ConfigError, GateConfig, MetricOverride, load_config
 from .loader import MetricResult, ResultsFormatError, RunResults, load_results
 from .report import (
     render_github,
+    render_html,
     render_json,
     render_markdown,
     render_text,
     report_to_dict,
 )
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "ComparisonReport",
@@ -51,6 +52,7 @@ __all__ = [
     "load_config",
     "load_results",
     "render_github",
+    "render_html",
     "render_json",
     "render_markdown",
     "render_text",

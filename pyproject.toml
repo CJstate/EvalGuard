@@ -3,44 +3,50 @@ requires = ["hatchling>=1.24"]
 build-backend = "hatchling.build"
 
 [project]
-name = "EvalGuard"
-version = "0.1.0"
-description = "Catch LLM evaluation regressions in CI with a stderr-aware noise band"
+name = "llm-eval-gate"
+version = "0.2.0"
+description = "EvalGuard: fail CI for real LLM evaluation regressions, not statistical noise"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { file = "LICENSE" }
 authors = [{ name = "CJstate" }]
 keywords = [
-    "llm",
-    "evaluation",
-    "benchmark",
-    "regression-testing",
-    "ci",
-    "lm-evaluation-harness",
-    "evals",
+  "llm",
+  "evaluation",
+  "benchmark",
+  "regression-testing",
+  "ci",
+  "lm-evaluation-harness",
+  "evals",
+  "statistics",
+  "github-action",
 ]
 classifiers = [
-    "Development Status :: 3 - Alpha",
-    "Environment :: Console",
-    "Intended Audience :: Developers",
-    "Intended Audience :: Science/Research",
-    "License :: OSI Approved :: MIT License",
-    "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.11",
-    "Programming Language :: Python :: 3.12",
-    "Programming Language :: Python :: 3.13",
-    "Topic :: Scientific/Engineering :: Artificial Intelligence",
-    "Topic :: Software Development :: Quality Assurance",
-    "Typing :: Typed",
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Topic :: Software Development :: Quality Assurance",
+  "Typing :: Typed",
 ]
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest>=7.4"]
+dev = ["pytest>=7.4", "ruff>=0.6", "build>=1.2"]
 
 [project.urls]
-Homepage = "https://github.com/CJstate/EvalGuard"
+Homepage = "https://cjstate.github.io/EvalGuard/"
+Repository = "https://github.com/CJstate/EvalGuard"
 Issues = "https://github.com/CJstate/EvalGuard/issues"
+Documentation = "https://cjstate.github.io/EvalGuard/"
+Changelog = "https://github.com/CJstate/EvalGuard/blob/main/CHANGELOG.md"
 
 [project.scripts]
 evalguard = "llm_eval_gate.cli:main"
@@ -49,10 +55,36 @@ evalguard = "llm_eval_gate.cli:main"
 packages = ["src/llm_eval_gate", "src/evalguard"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src", "tests", "demo", "README.md", "LICENSE", "action.yml", "gate.example.toml"]
+include = [
+  "src",
+  "tests",
+  "demo",
+  "docs",
+  "README.md",
+  "CHANGELOG.md",
+  "CONTRIBUTING.md",
+  "SECURITY.md",
+  "LICENSE",
+  "action.yml",
+  "gate.example.toml",
+  "pyproject.toml",
+]
 
 [tool.pytest.ini_options]
 minversion = "7.4"
 testpaths = ["tests"]
 addopts = "-ra --strict-markers --strict-config"
 filterwarnings = ["error"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/llm_eval_gate/report.py" = ["E501"]
+
+[tool.ruff.format]
+quote-style = "double"

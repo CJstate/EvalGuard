@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you use EvalGuard in academic work, please cite it as below."
+title: "EvalGuard: a zero-dependency, stderr-aware regression gate for lm-evaluation-harness results"
+type: software
+authors:
+  - name: "CJstate"
+repository-code: "https://github.com/CJstate/EvalGuard"
+url: "https://cjstate.github.io/EvalGuard/"
+license: MIT
+version: "0.2.0"
+date-released: "2026-12-22"
+keywords:
+  - llm-evaluation
+  - regression-testing
+  - lm-evaluation-harness
+  - ci
+  - statistics
+preferred-citation:
+  type: software
+  title: "EvalGuard"
+  authors:
+    - name: "CJstate"
+  repository-code: "https://github.com/CJstate/EvalGuard"
+  version: "0.2.0"
+  license: MIT

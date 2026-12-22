@@ -1,4 +1,4 @@
-"""Renderers: text for terminals, Markdown for PR comments, JSON for machines.
+"""Renderers: text for terminals, Markdown for PR comments, JSON and HTML for machines.
 
 Every renderer is a pure function of a :class:`~llm_eval_gate.compare.ComparisonReport`,
 which keeps the gate decision and its presentation testable in isolation.
@@ -7,6 +7,7 @@ which keeps the gate decision and its presentation testable in isolation.
 from __future__ import annotations
 
 import json
+from html import escape as _html_escape
 from typing import Any
 
 from .compare import (
@@ -23,6 +24,7 @@ __all__ = [
     "RENDERERS",
     "ASCII_MARKERS",
     "render_github",
+    "render_html",
     "render_json",
     "render_markdown",
     "render_text",
@@ -63,6 +65,7 @@ def to_ascii(text: str) -> str:
     for pretty, plain in ASCII_MARKERS.items():
         text = text.replace(pretty, plain)
     return text.encode("ascii", "replace").decode("ascii")
+
 
 _STATUS_ICON = {
     STATUS_REGRESSION: "❌",
@@ -212,9 +215,7 @@ def _diagnosis(metric: MetricComparison) -> str:
         if metric.noise_band is not None
         else "an unavailable noise band"
     )
-    limit = (
-        f" and the {metric.threshold:.2%} limit" if metric.threshold is not None else ""
-    )
+    limit = f" and the {metric.threshold:.2%} limit" if metric.threshold is not None else ""
     return (
         f"{metric.task}/{metric.metric} {movement} from {_fmt(metric.baseline)} "
         f"to {_fmt(metric.candidate)} ({change}), outside the {band}{limit}. "
@@ -224,7 +225,7 @@ def _diagnosis(metric: MetricComparison) -> str:
 
 
 def _table_row(cells: tuple[str, ...], widths: list[int], color: bool) -> str:
-    padded = [cell.ljust(width) for cell, width in zip(cells, widths)]
+    padded = [cell.ljust(width) for cell, width in zip(cells, widths, strict=True)]
     status_color = RED if cells[4] == "REGRESSION" else YELLOW
     painted = _paint(padded[4], status_color, color and cells[4] != "PASS")
     return f"| {padded[0]} | {padded[1]} | {padded[2]} | {padded[3]} | {painted} |"
@@ -266,7 +267,9 @@ def render_text(report: ComparisonReport, *, color: bool = False) -> str:
         widths = [max(len(row[index]) for row in (headers, *rows)) for index in range(5)]
         border = "+" + "+".join("-" * (width + 2) for width in widths) + "+"
         lines.append(border)
-        lines.append("| " + " | ".join(h.ljust(w) for h, w in zip(headers, widths)) + " |")
+        lines.append(
+            "| " + " | ".join(h.ljust(w) for h, w in zip(headers, widths, strict=True)) + " |"
+        )
         lines.append(border)
         for row in rows:
             rendered = _table_row(row, widths, color)
@@ -341,8 +344,7 @@ def render_markdown(report: ComparisonReport) -> str:
     missing = report.missing_tasks
     if missing:
         lines.append(
-            "> ⚠️ Tasks missing from the candidate run: "
-            + ", ".join(f"`{t}`" for t in missing)
+            "> ⚠️ Tasks missing from the candidate run: " + ", ".join(f"`{t}`" for t in missing)
         )
         lines.append("")
 
@@ -352,6 +354,154 @@ def render_markdown(report: ComparisonReport) -> str:
         f"require significance: {'yes' if report.config.require_significance else 'no'}</sub>"
     )
     return "\n".join(lines)
+
+
+def render_html(report: ComparisonReport) -> str:
+    """Self-contained HTML report for browsers, CI artifacts, or PR attachments."""
+    failed = report.failed
+    verdict = "FAIL" if failed else "PASS"
+    verdict_class = "fail" if failed else "pass"
+    headline = _html_escape(_headline(report))
+    baseline = _html_escape(report.baseline.model_name or report.baseline.path)
+    candidate = _html_escape(report.candidate.model_name or report.candidate.path)
+    baseline_hash = _html_escape((report.baseline.git_hash or "baseline")[:8])
+    candidate_hash = _html_escape((report.candidate.git_hash or "candidate")[:8])
+
+    def metric_row(metric: MetricComparison) -> str:
+        status_text = _status_text(metric)
+        status_key = metric.status.replace(" ", "-")
+        if metric.significant is False and metric.status == STATUS_PASS:
+            status_key = "pass-noise"
+        detail = _stderr_note(metric) if metric.regressed else metric.reason
+        return (
+            f'<tr class="row-{_html_escape(status_key)}">'
+            f"<td><code>{_html_escape(metric.task)}</code></td>"
+            f"<td><code>{_html_escape(metric.metric)}</code></td>"
+            f'<td class="num">{_html_escape(_fmt(metric.baseline))}</td>'
+            f'<td class="num">{_html_escape(_fmt(metric.candidate))}</td>'
+            f'<td class="num">{_html_escape(_fmt_delta(metric))}</td>'
+            f'<td class="num">{_html_escape(_noise_text(metric))}</td>'
+            f'<td><span class="pill pill-{_html_escape(status_key)}">'
+            f"{_html_escape(status_text)}</span></td>"
+            f"<td>{_html_escape(detail)}</td>"
+            "</tr>"
+        )
+
+    rows = "\n".join(metric_row(metric) for metric in report.metrics)
+    if not rows:
+        rows = '<tr><td colspan="8" class="empty">No tracked metrics compared.</td></tr>'
+
+    regression_items = "".join(
+        f"<li><code>{_html_escape(m.task)}/{_html_escape(m.metric)}</code> "
+        f"{_html_escape(_diagnosis(m))}</li>"
+        for m in report.regressions
+    )
+    regressions_block = (
+        f'<section class="panel regressions"><h2>Regressions</h2>'
+        f"<ul>{regression_items}</ul></section>"
+        if report.regressions
+        else ""
+    )
+    missing_block = ""
+    if report.missing_tasks:
+        missing_items = "".join(
+            f"<li><code>{_html_escape(t)}</code></li>" for t in report.missing_tasks
+        )
+        missing_block = (
+            f'<section class="panel warning"><h2>Tasks missing from candidate</h2>'
+            f"<ul>{missing_items}</ul></section>"
+        )
+
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EvalGuard report — {verdict}</title>
+<style>
+  :root {{ color-scheme: light dark; --bg: #f8fafc; --panel: #ffffff; --text: #0f172a; --muted: #64748b; --line: #e2e8f0; --red: #dc2626; --green: #15803d; --amber: #b45309; }}
+  @media (prefers-color-scheme: dark) {{ :root {{ --bg: #07111f; --panel: #0e1b2e; --text: #e2e8f0; --muted: #94a3b8; --line: #243449; --red: #fb7185; --green: #4ade80; --amber: #fbbf24; }} }}
+  * {{ box-sizing: border-box; }}
+  body {{ margin: 0; padding: 32px 20px 48px; background: var(--bg); color: var(--text); font: 14px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }}
+  main {{ max-width: 1120px; margin: 0 auto; }}
+  header {{ display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 22px; }}
+  .brand {{ font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }}
+  h1 {{ margin: 6px 0 0; font-size: 28px; letter-spacing: -0.03em; }}
+  .verdict {{ display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; font-weight: 800; letter-spacing: .04em; border: 1px solid; }}
+  .verdict.pass {{ color: var(--green); background: color-mix(in srgb, var(--green) 12%, transparent); border-color: color-mix(in srgb, var(--green) 40%, transparent); }}
+  .verdict.fail {{ color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); border-color: color-mix(in srgb, var(--red) 40%, transparent); }}
+  .meta {{ color: var(--muted); font-size: 13px; margin: 0 0 20px; }}
+  .meta code {{ color: var(--text); }}
+  .cards {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0 0 20px; }}
+  .card {{ padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }}
+  .card .label {{ color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }}
+  .card .value {{ font-size: 24px; font-weight: 800; margin-top: 2px; }}
+  .panel {{ padding: 18px 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); margin-bottom: 18px; overflow-x: auto; }}
+  .panel h2 {{ margin: 0 0 10px; font-size: 16px; }}
+  .panel ul {{ margin: 0; padding-left: 20px; }}
+  .regressions {{ border-color: color-mix(in srgb, var(--red) 40%, var(--line)); }}
+  .warning {{ border-color: color-mix(in srgb, var(--amber) 40%, var(--line)); }}
+  table {{ width: 100%; border-collapse: collapse; font-size: 13px; }}
+  th, td {{ padding: 9px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }}
+  th {{ color: var(--muted); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }}
+  td.num, th.num {{ text-align: right; font-variant-numeric: tabular-nums; }}
+  code {{ font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }}
+  .pill {{ display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; border: 1px solid var(--line); white-space: nowrap; }}
+  .pill-regression {{ color: var(--red); border-color: color-mix(in srgb, var(--red) 40%, transparent); }}
+  .pill-improvement {{ color: var(--green); border-color: color-mix(in srgb, var(--green) 40%, transparent); }}
+  .pill-pass, .pill-pass-noise {{ color: var(--muted); }}
+  .pill-missing, .pill-new {{ color: var(--amber); border-color: color-mix(in srgb, var(--amber) 40%, transparent); }}
+  .row-regression td {{ background: color-mix(in srgb, var(--red) 7%, transparent); }}
+  .empty {{ color: var(--muted); text-align: center; padding: 24px; }}
+  footer {{ margin-top: 20px; color: var(--muted); font-size: 12px; }}
+  @media (max-width: 720px) {{ .cards {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} }}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <div class="brand">EvalGuard report</div>
+      <h1>{headline}</h1>
+    </div>
+    <div class="verdict {verdict_class}">{verdict}</div>
+  </header>
+  <p class="meta">
+    baseline <code>{baseline}</code> <code>{baseline_hash}</code> →
+    candidate <code>{candidate}</code> <code>{candidate_hash}</code>
+  </p>
+  <div class="cards">
+    <div class="card"><div class="label">Metrics</div><div class="value">{len(report.metrics)}</div></div>
+    <div class="card"><div class="label">Regressions</div><div class="value">{len(report.regressions)}</div></div>
+    <div class="card"><div class="label">Improvements</div><div class="value">{len(report.improvements)}</div></div>
+    <div class="card"><div class="label">Tasks</div><div class="value">{len(report.tasks)}</div></div>
+  </div>
+  {regressions_block}
+  {missing_block}
+  <section class="panel">
+    <h2>All compared metrics</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Task</th><th>Metric</th><th class="num">Baseline</th><th class="num">Candidate</th>
+          <th class="num">Delta</th><th class="num">Noise band</th><th>Status</th><th>Detail</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows}
+      </tbody>
+    </table>
+  </section>
+  <footer>
+    Gate: max relative regression {report.config.max_rel_regression:.1%},
+    sigma {report.config.sigma:g},
+    require significance {"yes" if report.config.require_significance else "no"}
+    {f", max absolute regression {report.config.max_abs_regression:g}" if report.config.max_abs_regression is not None else ""}.
+    Generated by EvalGuard.
+  </footer>
+</main>
+</body>
+</html>"""
 
 
 def render_json(report: ComparisonReport) -> str:
@@ -396,4 +546,5 @@ RENDERERS = {
     "md": render_markdown,
     "json": render_json,
     "github": render_github,
+    "html": render_html,
 }

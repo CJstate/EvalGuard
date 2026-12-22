@@ -20,8 +20,8 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Iterable
 
 from .config import GateConfig
 from .loader import MetricResult, RunResults
@@ -148,13 +148,11 @@ class ComparisonReport:
 
     @property
     def failed(self) -> bool:
-        if self.regressions:
-            return True
-        if self.config.fail_on_missing_task and self.missing_tasks:
-            return True
-        if self.config.fail_on_new_task and self.new_tasks:
-            return True
-        return False
+        return bool(
+            self.regressions
+            or (self.config.fail_on_missing_task and self.missing_tasks)
+            or (self.config.fail_on_new_task and self.new_tasks)
+        )
 
     @property
     def exit_code(self) -> int:
@@ -216,24 +214,28 @@ def _compare_metric(
         significant = bool(delta == 0) or abs(delta) > noise_band
 
     threshold = config.threshold_for(task, metric)
+    absolute_limit = config.max_abs_for(task, metric)
+    bad_delta = delta if lower_is_better else -delta
+    absolute_breach = (
+        bad_delta if absolute_limit is not None and bad_delta > absolute_limit else None
+    )
     status = STATUS_PASS
     reason = ""
 
-    if worsened_by is None:
-        # Baseline is ~0, so relative change is undefined; fall back to an
-        # absolute rule when the caller configured one.
-        absolute_limit = config.max_abs_for(task, metric)
-        if absolute_limit is not None:
-            bad_delta = delta if lower_is_better else -delta
-            if bad_delta > absolute_limit:
-                status = STATUS_REGRESSION
-                reason = f"absolute change {bad_delta:+.4g} exceeds {absolute_limit:g} (baseline ≈ 0)"
+    if absolute_breach is not None:
+        status = STATUS_REGRESSION
+        reason = f"absolute change {absolute_breach:+.4g} exceeds {absolute_limit:g}"
+        if worsened_by is not None and worsened_by > threshold:
+            reason += (
+                f" and {worsened_by * 100:.2f}% worse than baseline (limit {threshold * 100:.2f}%)"
+            )
+    elif worsened_by is None:
+        # Baseline is ~0, so relative change is undefined; only an absolute
+        # rule can judge the change.
+        pass
     elif worsened_by > threshold:
         if config.require_significance_for(task, metric) and significant is False:
-            reason = (
-                f"change is within the noise band "
-                f"(|Δ|={abs(delta):.4g} ≤ {noise_band:.4g})"
-            )
+            reason = f"change is within the noise band (|Δ|={abs(delta):.4g} ≤ {noise_band:.4g})"
         else:
             status = STATUS_REGRESSION
             reason = f"{worsened_by * 100:.2f}% worse than baseline (limit {threshold * 100:.2f}%)"

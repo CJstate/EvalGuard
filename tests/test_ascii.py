@@ -33,9 +33,9 @@ def test_to_ascii_leaves_ascii_untouched():
 
 def test_to_ascii_covers_every_marker_the_renderers_emit():
     from llm_eval_gate.compare import compare_runs
+    from llm_eval_gate.config import GateConfig
     from llm_eval_gate.loader import load_results
     from llm_eval_gate.report import RENDERERS
-    from llm_eval_gate.config import GateConfig
 
     report = compare_runs(load_results(BASELINE), load_results(REGRESSED), GateConfig())
     for name, render in RENDERERS.items():

@@ -21,7 +21,7 @@ inputs:
     required: false
     default: ""
   format:
-    description: Report format used for the console output and annotations.
+    description: Report format for console output and annotations (text, markdown, json, github, html).
     required: false
     default: github
   report-path:

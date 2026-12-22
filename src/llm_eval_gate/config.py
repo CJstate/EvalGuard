@@ -23,9 +23,10 @@ Everything can be overridden globally, per task, or per ``task.metric`` pair.
 from __future__ import annotations
 
 import tomllib
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 __all__ = ["ConfigError", "GateConfig", "MetricOverride", "load_config"]
 
@@ -69,18 +70,24 @@ class GateConfig:
     def override_for(self, task: str, metric: str) -> MetricOverride:
         """Most specific override wins: ``task.metric`` then ``task``."""
         return (
-            self.overrides.get(f"{task}.{metric}")
-            or self.overrides.get(task)
-            or MetricOverride()
+            self.overrides.get(f"{task}.{metric}") or self.overrides.get(task) or MetricOverride()
         )
 
     def threshold_for(self, task: str, metric: str) -> float:
         override = self.override_for(task, metric)
-        return self.max_rel_regression if override.max_rel_regression is None else override.max_rel_regression
+        return (
+            self.max_rel_regression
+            if override.max_rel_regression is None
+            else override.max_rel_regression
+        )
 
     def max_abs_for(self, task: str, metric: str) -> float | None:
         override = self.override_for(task, metric)
-        return self.max_abs_regression if override.max_abs_regression is None else override.max_abs_regression
+        return (
+            self.max_abs_regression
+            if override.max_abs_regression is None
+            else override.max_abs_regression
+        )
 
     def sigma_for(self, task: str, metric: str) -> float:
         override = self.override_for(task, metric)
@@ -88,10 +95,14 @@ class GateConfig:
 
     def require_significance_for(self, task: str, metric: str) -> bool:
         override = self.override_for(task, metric)
-        return self.require_significance if override.require_significance is None else override.require_significance
+        return (
+            self.require_significance
+            if override.require_significance is None
+            else override.require_significance
+        )
 
     def direction_for(self, task: str, metric: str) -> bool | None:
-        """``True`` when lower is better, ``False`` when higher is better, ``None`` to auto-detect."""
+        """``True`` if lower is better, ``False`` if higher is better, else auto-detect."""
         override = self.override_for(task, metric)
         if override.lower_is_better is not None:
             return override.lower_is_better
@@ -106,9 +117,7 @@ class GateConfig:
             return False
         if self.include_metrics is not None and metric not in self.include_metrics:
             return False
-        if metric in self.ignore_metrics:
-            return False
-        return True
+        return metric not in self.ignore_metrics
 
     # -- construction ----------------------------------------------------
 

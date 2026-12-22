@@ -7,9 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from llm_eval_gate import GateConfig, compare_runs, load_results
+from llm_eval_gate import GateConfig, MetricResult, RunResults, compare_runs, load_results
 from llm_eval_gate.report import (
     render_github,
+    render_html,
     render_json,
     render_markdown,
     render_text,
@@ -125,8 +126,27 @@ def test_render_github_escapes_newlines():
         assert "\r" not in line
 
 
+def test_render_html_is_standalone_and_shows_the_failure():
+    html = render_html(report())
+    assert html.startswith("<!doctype html>")
+    assert "EvalGuard report" in html
+    assert ">FAIL<" in html
+    assert "arc_easy" in html
+    assert "Regressions" in html
+    assert "http://" not in html and "https://" not in html
+
+
+def test_render_html_escapes_task_and_metric_names():
+    base = RunResults(path="b", tasks={"<script>": {"acc": MetricResult(0.9)}})
+    cand = RunResults(path="c", tasks={"<script>": {"acc": MetricResult(0.5)}})
+    html = render_html(compare_runs(base, cand))
+    assert "<script>" not in html
+    assert "&lt;script&gt;" in html
+
+
 @pytest.mark.parametrize(
-    "renderer", [render_text, render_markdown, render_json, render_github]
+    "renderer",
+    [render_text, render_markdown, render_json, render_github, render_html],
 )
 def test_renderers_handle_a_clean_pass(renderer):
     assert renderer(report("candidate_ok.json"))

@@ -1,0 +1,54 @@
+name: Feature request
+description: Suggest a capability or improvement for EvalGuard.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        EvalGuard keeps a pure decision core and zero runtime dependencies. Please explain the problem first, then the smallest useful interface.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What evaluation workflow or failure mode are you trying to handle?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the CLI, TOML, Action, or API behavior you want with an example.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Existing workarounds or related tools you tried.
+    validations:
+      required: false
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - thresholds / statistics
+        - loader / harness formats
+        - renderers (text, markdown, json, html, github)
+        - GitHub Action
+        - config / TOML
+        - docs / examples
+        - packaging / CI
+        - other
+    validations:
+      required: true
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: Design constraints
+      options:
+        - label: This can be implemented without adding runtime dependencies (or I explain why one is unavoidable).
+          required: false
+        - label: I am willing to open a pull request for this.
+          required: false

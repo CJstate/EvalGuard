@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/CJstate/EvalGuard/discussions
+    about: Ask usage questions or share gate configurations in GitHub Discussions.
+  - name: Report a security vulnerability
+    url: https://github.com/CJstate/EvalGuard/security/advisories/new
+    about: Report suspected vulnerabilities privately. Do not open a public issue.

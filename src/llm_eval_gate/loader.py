@@ -24,9 +24,10 @@ so that comparison code never has to think about the harness's key encoding.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 __all__ = [
     "MetricResult",

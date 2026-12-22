@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 620" width="1180" height="620" role="img" aria-labelledby="title desc">
+  <title id="title">EvalGuard terminal demo</title>
+  <desc id="desc">Terminal output from the offline demo showing a GSM8K regression and an MMLU change that passes inside the noise band.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1220"/>
+      <stop offset="1" stop-color="#171329"/>
+    </linearGradient>
+    <style>
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+    </style>
+  </defs>
+
+  <rect width="1180" height="620" rx="22" fill="url(#bg)"/>
+  <rect x="0.5" y="0.5" width="1179" height="619" rx="21.5" fill="none" stroke="#334155"/>
+  <rect x="0" y="0" width="1180" height="52" rx="22" fill="#131c31"/>
+  <rect x="0" y="30" width="1180" height="22" fill="#131c31"/>
+  <circle cx="28" cy="26" r="6" fill="#fb7185"/>
+  <circle cx="50" cy="26" r="6" fill="#fbbf24"/>
+  <circle cx="72" cy="26" r="6" fill="#34d399"/>
+  <text x="102" y="31" class="mono" fill="#94a3b8" font-size="14">evalguard — offline demo · no evaluation job required</text>
+  <text x="1110" y="31" class="mono" fill="#475569" font-size="13">bash</text>
+
+  <g class="mono" font-size="15.5">
+    <text x="32" y="94" fill="#c4b5fd">$ bash demo/run_demo.sh</text>
+    <text x="32" y="128" fill="#fb7185" font-weight="700">evalguard: ❌ FAIL — 1 regression</text>
+    <text x="32" y="156" fill="#94a3b8">  baseline : hf</text>
+    <text x="32" y="180" fill="#94a3b8">  candidate: hf</text>
+    <text x="32" y="204" fill="#94a3b8">  git      : 7d4b1e92 -&gt; b93f6c21</text>
+
+    <text x="32" y="244" fill="#64748b">+---------------------------------+----------+-----------+-------------+--------------+</text>
+    <text x="32" y="268" fill="#cbd5e1">| <tspan fill="#f8fafc">Task</tspan>                            | <tspan fill="#f8fafc">Baseline</tspan> | <tspan fill="#f8fafc">Candidate</tspan> | <tspan fill="#f8fafc">Noise Band</tspan>  | <tspan fill="#f8fafc">Status</tspan>       |</text>
+    <text x="32" y="292" fill="#64748b">+---------------------------------+----------+-----------+-------------+--------------+</text>
+    <text x="32" y="316" fill="#fecaca">| gsm8k/exact_match[strict-match] | 0.7814   | 0.6123    | +/- 0.02433 | <tspan fill="#fb7185">REGRESSION</tspan>   |</text>
+    <text x="32" y="340" fill="#bbf7d0">| mmlu/acc                        | 0.6518   | 0.619     | +/- 0.05643 | <tspan fill="#fbbf24">PASS (noise)</tspan> |</text>
+    <text x="32" y="364" fill="#64748b">+---------------------------------+----------+-----------+-------------+--------------+</text>
+
+    <text x="32" y="404" fill="#94a3b8">  2 metrics compared | 1 regression(s) | 0 improvement(s)</text>
+    <text x="32" y="440" fill="#fb7185">  Regressions:</text>
+    <text x="32" y="466" fill="#fda4af">    - gsm8k/exact_match[strict-match] dropped from 0.7814 to 0.6123 (21.64%),</text>
+    <text x="32" y="490" fill="#fda4af">      outside the noise band +/- 0.02433 and the 5.00% limit.</text>
+
+    <text x="32" y="540" fill="#86efac">Demo complete: EvalGuard found the GSM8K regression and exited 1 as expected.</text>
+    <text x="32" y="578" fill="#64748b">exit 0 pass  ·  exit 1 regression  ·  exit 2 input error</text>
+  </g>
+</svg>

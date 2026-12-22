@@ -235,6 +235,33 @@ def test_zero_baseline_uses_the_absolute_rule_when_configured():
     assert gated.regressions[0].status == STATUS_REGRESSION
 
 
+def test_absolute_limit_also_applies_to_nonzero_baselines():
+    base = RunResults(path="b", tasks={"t": {"acc": MetricResult(0.90)}})
+    cand = RunResults(path="c", tasks={"t": {"acc": MetricResult(0.86)}})
+
+    # 4.44% drop is inside the default 5% relative threshold.
+    assert not compare_runs(base, cand).failed
+
+    # But it breaches a 0.03 absolute limit even though the relative rule would pass.
+    gated = compare_runs(base, cand, GateConfig(max_abs_regression=0.03))
+    assert gated.failed
+    assert "absolute change" in gated.regressions[0].reason
+
+    # Improvements never trigger the absolute failure rule, even in the wrong direction.
+    improved = compare_runs(cand, base, GateConfig(max_abs_regression=0.03))
+    assert not improved.failed
+
+
+def test_absolute_limit_fails_a_real_drop_even_inside_the_noise_band():
+    base = RunResults(path="b", tasks={"t": {"acc": MetricResult(0.90, stderr=0.05)}})
+    cand = RunResults(path="c", tasks={"t": {"acc": MetricResult(0.86, stderr=0.05)}})
+    report = compare_runs(base, cand, GateConfig(max_abs_regression=0.03))
+    metric = report.metrics[0]
+    assert metric.significant is False
+    assert metric.regressed
+    assert report.failed
+
+
 def test_identical_runs_are_a_clean_pass(baseline):
     report = compare_runs(baseline, baseline)
     assert not report.failed
